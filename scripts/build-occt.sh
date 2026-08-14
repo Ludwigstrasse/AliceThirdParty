@@ -77,6 +77,9 @@ cmake -S "$OCCT_SRC" -B "$BUILD_DIR" -G Ninja \
   -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
   -DVCPKG_MANIFEST_DIR="$ROOT/manifests/occt" \
   -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" \
+  -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
+  -DCMAKE_INSTALL_RPATH="\$ORIGIN" \
+  -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=OFF \
   -DCMAKE_PROJECT_INCLUDE="$OCCT_FIXUP_CMAKE" \
   -DCMAKE_POLICY_DEFAULT_CMP0079=NEW \
   -DBUILD_LIBRARY_TYPE=Shared \
@@ -87,5 +90,20 @@ cmake -S "$OCCT_SRC" -B "$BUILD_DIR" -G Ninja \
   -DUSE_ZLIB=ON
 
 cmake --build "$BUILD_DIR" --target install
+
+command -v readelf >/dev/null 2>&1 || {
+  echo "[ERR] readelf is required to validate OCCT shared libraries." >&2
+  exit 1
+}
+
+OCCT_LINK_PROBE="$INSTALL_PREFIX/lib/libTKOffset.so"
+if [ ! -e "$OCCT_LINK_PROBE" ]; then
+  echo "[ERR] OCCT link validation library not found: $OCCT_LINK_PROBE" >&2
+  exit 1
+fi
+if ! readelf -d "$OCCT_LINK_PROBE" | grep -E '(RPATH|RUNPATH).*\$ORIGIN' >/dev/null; then
+  echo "[ERR] OCCT shared libraries must resolve peer dependencies through \$ORIGIN." >&2
+  exit 1
+fi
 
 echo "[OK] OCCT installed: $INSTALL_PREFIX"
