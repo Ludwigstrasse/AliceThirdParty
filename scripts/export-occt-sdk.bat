@@ -60,6 +60,22 @@ if not exist "%SRC_PREFIX%" (
   exit /b 1
 )
 
+rem ===== Resolve the selected OCCT DLL directory from its CMake package =====
+set "RESOLVE_DIR=%SD_ROOT%\out\occt-sdk-export\%CFG_DIR%-%RANDOM%-%RANDOM%"
+mkdir "%RESOLVE_DIR%"
+if errorlevel 1 exit /b 1
+cmake -S "%TP_ROOT%\cmake\occt-sdk-export" -B "%RESOLVE_DIR%" ^
+  "-DALICE_OCCT_SDK_ROOT=%SRC_PREFIX%" ^
+  "-DALICE_OCCT_CONFIGURATION=%CFG_DIR%" ^
+  "-DALICE_OCCT_BIN_FILE=%RESOLVE_DIR%\occt-bin.txt"
+if errorlevel 1 exit /b 1
+set "OCCT_BIN="
+set /p OCCT_BIN=<"%RESOLVE_DIR%\occt-bin.txt"
+if not defined OCCT_BIN (
+  echo [ERR] OCCT binary directory could not be resolved.
+  exit /b 1
+)
+
 rem ===== Ensure target dirs =====
 if not exist "%DST_SDK%" mkdir "%DST_SDK%"
 if not exist "%DST_RUNTIME%" mkdir "%DST_RUNTIME%"
@@ -74,19 +90,25 @@ if errorlevel 8 (
 
 rem ===== Copy runtime DLLs =====
 echo [EXPORT] Copy %PKG% runtime DLLs...
-if exist "%SRC_PREFIX%\bin" (
-  robocopy "%SRC_PREFIX%\bin" "%DST_RUNTIME%" *.dll /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%OCCT_BIN%" "%DST_RUNTIME%" *.dll /IS /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 (
+  echo [ERR] robocopy failed copying %PKG% runtime DLLs.
+  exit /b 1
 )
 
 echo [EXPORT] Copy vcpkg runtime DLLs...
-if /I "%CFG_DIR%"=="Debug" (
-  if exist "%SRC_VCPKG_DBG_BIN%" (
-    robocopy "%SRC_VCPKG_DBG_BIN%" "%DST_RUNTIME%" *.dll /NFL /NDL /NJH /NJS /NP >nul
+set "VCPKG_BIN=%SRC_VCPKG_BIN%"
+if /I "%CFG_DIR%"=="Debug" set "VCPKG_BIN=%SRC_VCPKG_DBG_BIN%"
+if exist "%VCPKG_BIN%\." (
+  robocopy "%VCPKG_BIN%" "%DST_RUNTIME%" *.dll /NFL /NDL /NJH /NJS /NP >nul
+  if errorlevel 8 (
+    echo [ERR] robocopy failed copying vcpkg runtime DLLs.
+    exit /b 1
   )
-) else (
-  if exist "%SRC_VCPKG_BIN%" (
-    robocopy "%SRC_VCPKG_BIN%" "%DST_RUNTIME%" *.dll /NFL /NDL /NJH /NJS /NP >nul
-  )
+)
+if not exist "%DST_RUNTIME%\TKernel.dll" (
+  echo [ERR] Exported runtime is missing TKernel.dll.
+  exit /b 1
 )
 
 echo [OK] Export done.
