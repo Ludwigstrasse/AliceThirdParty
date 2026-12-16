@@ -15,6 +15,7 @@ if "%SD_ROOT%"=="" (
   rem Default: AliceThirdParty is beside SolidDesigner/AliceThirdParty (as submodule)
   for %%I in ("%TP_ROOT%\..") do set "SD_ROOT=%%~fI"
 )
+for %%I in ("%SD_ROOT%") do set "SD_ROOT=%%~fI"
 
 rem Optional: override vcpkg manifest dir (defaults to TP_ROOT)
 set "MANIFEST_DIR=%~3"
