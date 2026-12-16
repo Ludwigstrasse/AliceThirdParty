@@ -1,0 +1,65 @@
+name: OCCT Linux compatibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/occt-linux.yml
+      - .gitmodules
+      - extern/OCCT
+      - extern/vcpkg
+      - manifests/occt/**
+      - scripts/bootstrap-vcpkg.sh
+      - scripts/build-occt.sh
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/occt-linux.yml
+      - .gitmodules
+      - extern/OCCT
+      - extern/vcpkg
+      - manifests/occt/**
+      - scripts/bootstrap-vcpkg.sh
+      - scripts/build-occt.sh
+
+permissions:
+  contents: read
+
+jobs:
+  occt-linux:
+    name: OCCT Linux x64 Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+    steps:
+      - name: Check out the supplier repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned OCCT and vcpkg sources
+        shell: bash
+        run: |
+          git submodule init -- extern/OCCT extern/vcpkg
+          git config --local submodule.extern/OCCT.url https://github.com/Ludwigstrasse/OCCT.git
+          git config --local submodule.extern/vcpkg.url https://github.com/Ludwigstrasse/vcpkg.git
+          git submodule update --depth 1 -- extern/OCCT extern/vcpkg
+          for source in extern/OCCT extern/vcpkg; do
+            expected="$(git rev-parse "HEAD:$source")"
+            actual="$(git -C "$source" rev-parse HEAD)"
+            test "$actual" = "$expected"
+            printf '%s %s\n' "$source" "$actual"
+          done
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl-dev libglu1-mesa-dev libx11-dev libxext-dev libxi-dev \
+            libxmu-dev libxrandr-dev libxrender-dev pkg-config tcl-dev tk-dev zlib1g-dev
+
+      - name: Build, install and verify the OCCT toolkit
+        shell: bash
+        run: sh scripts/build-occt.sh Release x64-linux
